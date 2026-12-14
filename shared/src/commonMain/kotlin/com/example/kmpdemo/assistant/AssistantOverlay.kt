@@ -41,7 +41,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun AssistantOverlay() {
@@ -57,12 +59,14 @@ fun AssistantOverlay() {
             val confirmed = next.turn as? TurnResult.Confirmed ?: return
             scope.launch {
                 val failure = try {
-                    executeConfirmedCommand(confirmed.command)
+                    withContext(Dispatchers.IO) {
+                        executeConfirmedCommand(confirmed.command)
+                    }
                 } catch (error: Throwable) {
                     error.message?.takeIf { it.isNotBlank() } ?: "当前系统无法执行"
                 }
                 if (failure != null) {
-                    ui.value = reduceAssistant(ui.value, AssistantEvent.TurnArrived(TurnResult.Failed(failure)))
+                    dispatch(AssistantEvent.TurnArrived(TurnResult.Failed(failure)))
                 }
             }
         }
@@ -70,7 +74,9 @@ fun AssistantOverlay() {
 
     LaunchedEffect(Unit) {
         val prepared = try {
-            router.prepare()
+            withContext(Dispatchers.IO) {
+                router.prepare()
+            }
         } catch (_: Throwable) {
             PrepareResult.Unavailable
         }
@@ -149,7 +155,9 @@ fun AssistantOverlay() {
                     scope.launch {
                         try {
                             val result = try {
-                                router.interpret(draft)
+                                withContext(Dispatchers.IO) {
+                                    router.interpret(draft)
+                                }
                             } catch (error: Throwable) {
                                 TurnResult.Failed(error.message?.takeIf { it.isNotBlank() } ?: "云端没有返回可执行命令")
                             }
