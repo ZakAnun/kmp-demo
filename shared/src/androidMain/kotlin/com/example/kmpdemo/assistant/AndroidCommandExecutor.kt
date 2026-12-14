@@ -1,5 +1,6 @@
 package com.example.kmpdemo.assistant
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -42,6 +43,9 @@ fun executeAndroidCommand(context: Context, command: OsCommand): String? {
     }
     val resolved = intent.resolveActivity(context.packageManager) != null
     if (!resolved) return "当前系统无法执行"
+    if (context !is Activity) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
     return try {
         context.startActivity(intent)
         null

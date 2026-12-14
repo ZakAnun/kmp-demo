@@ -29,26 +29,36 @@ internal class LiteRtModel(
 
     override suspend fun prepare(): Boolean {
         val file = unpackBundledModel(context, spec) ?: return false
+        if (tryBackend(file, Backend.GPU())) return true
+        return tryBackend(file, Backend.CPU())
+    }
+
+    private suspend fun tryBackend(file: File, backend: Backend): Boolean {
         val created = Engine(
             EngineConfig(
                 modelPath = file.absolutePath,
-                backend = Backend.CPU(),
+                backend = backend,
                 cacheDir = context.cacheDir.absolutePath,
             ),
         )
         val initialized = runCatching { created.initialize() }.isSuccess
         if (!initialized) {
-            created.close()
+            release(created)
             return false
         }
         engine = created
         val probe = interpret(PROBE_UTTERANCE)
         val ready = probe is LocalInterpret.CommandReady && probe.command.command.isNotBlank()
         if (!ready) {
-            created.close()
-            engine = null
+            release(created)
+            return false
         }
-        return ready
+        return true
+    }
+
+    private fun release(created: Engine) {
+        if (engine === created) engine = null
+        runCatching { created.close() }
     }
 
     override suspend fun interpret(utterance: String): LocalInterpret {
