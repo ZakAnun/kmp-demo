@@ -2,6 +2,8 @@ package com.example.kmpdemo.assistant
 
 interface IosAssistantEngine {
     fun prepare(fileName: String): Boolean
+    fun prepareCpu(fileName: String): Boolean
+    fun liveBackend(): String
     fun complete(utterance: String): String
     fun systemAvailable(): Boolean
     fun systemComplete(utterance: String): String
@@ -9,6 +11,8 @@ interface IosAssistantEngine {
     fun bundledFileBytes(fileName: String): Long
     fun releasePrepared()
 }
+
+private const val LIVE_BACKEND_GPU = "gpu"
 
 private var engine: IosAssistantEngine? = null
 
@@ -34,11 +38,14 @@ class IosBundledModel(
         }
         if (!modelFileAccepted(spec, current.bundledFileBytes(fileName))) return false
         if (!current.prepare(fileName)) return false
-        if (interpret(PROBE_UTTERANCE) !is LocalInterpret.CommandReady) {
+        if (interpret(PROBE_UTTERANCE) is LocalInterpret.CommandReady) return true
+        if (current.liveBackend() == LIVE_BACKEND_GPU) {
             current.releasePrepared()
-            return false
+            if (!current.prepareCpu(fileName)) return false
+            if (interpret(PROBE_UTTERANCE) is LocalInterpret.CommandReady) return true
         }
-        return true
+        current.releasePrepared()
+        return false
     }
 
     override suspend fun interpret(utterance: String): LocalInterpret {

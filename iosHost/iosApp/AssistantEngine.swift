@@ -6,12 +6,24 @@ import FoundationModels
 
 final class BundledAssistantEngine: NSObject, IosAssistantEngine {
     private static let unavailable = "当前系统无法执行"
+    private static let backendGpu = "gpu"
+    private static let backendCpu = "cpu"
     private var engine: Engine?
+    private var openedBackend = ""
 
     func prepare(fileName: String) -> Bool {
         guard let path = bundledModelPath(fileName) else { return false }
-        if openBackend(path: path, backend: .gpu) { return true }
-        return openBackend(path: path, backend: .cpu())
+        if openBackend(path: path, backend: .gpu, name: Self.backendGpu) { return true }
+        return openBackend(path: path, backend: .cpu(), name: Self.backendCpu)
+    }
+
+    func prepareCpu(fileName: String) -> Bool {
+        guard let path = bundledModelPath(fileName) else { return false }
+        return openBackend(path: path, backend: .cpu(), name: Self.backendCpu)
+    }
+
+    func liveBackend() -> String {
+        openedBackend
     }
 
     func bundledFileBytes(fileName: String) -> Int64 {
@@ -25,6 +37,7 @@ final class BundledAssistantEngine: NSObject, IosAssistantEngine {
 
     func releasePrepared() {
         engine = nil
+        openedBackend = ""
     }
 
     func complete(utterance: String) -> String {
@@ -72,7 +85,7 @@ final class BundledAssistantEngine: NSObject, IosAssistantEngine {
         )
     }
 
-    private func openBackend(path: String, backend: Backend) -> Bool {
+    private func openBackend(path: String, backend: Backend, name: String) -> Bool {
         releasePrepared()
         do {
             let config = try EngineConfig(modelPath: path, backend: backend, cacheDir: NSTemporaryDirectory())
@@ -83,6 +96,7 @@ final class BundledAssistantEngine: NSObject, IosAssistantEngine {
                 return false
             }
             engine = created
+            openedBackend = name
             return true
         } catch {
             return false
