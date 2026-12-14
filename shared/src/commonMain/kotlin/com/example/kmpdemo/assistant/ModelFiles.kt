@@ -20,3 +20,5 @@ val BUNDLED_FUNCTION_GEMMA = ModelFileSpec(
 
 fun modelFileAccepted(spec: ModelFileSpec, sizeBytes: Long): Boolean =
     sizeBytes in spec.minBytes..spec.maxBytes
+
+const val PROBE_UTTERANCE = "把内容测试分享出去"

@@ -1,0 +1,61 @@
+package com.example.kmpdemo.assistant
+
+interface IosAssistantEngine {
+    fun prepare(fileName: String): Boolean
+    fun complete(utterance: String): String
+    fun systemAvailable(): Boolean
+    fun systemComplete(utterance: String): String
+    fun execute(command: String, text: String): String
+}
+
+private var engine: IosAssistantEngine? = null
+
+fun installIosAssistantEngine(value: IosAssistantEngine) {
+    engine = value
+}
+
+fun clearIosAssistantEngine() {
+    engine = null
+}
+
+class IosBundledModel(
+    override val tier: ModelTier,
+    private val fileName: String,
+    private val parse: (String) -> LocalInterpret,
+) : OnDeviceModel {
+    override suspend fun prepare(): Boolean {
+        val current = engine ?: return false
+        if (!current.prepare(fileName)) return false
+        return interpret(PROBE_UTTERANCE) is LocalInterpret.CommandReady
+    }
+
+    override suspend fun interpret(utterance: String): LocalInterpret {
+        val current = engine ?: return LocalInterpret.Unparseable("")
+        return parse(current.complete(utterance))
+    }
+}
+
+class IosSystemModel : OnDeviceModel {
+    override val tier = ModelTier.System
+    override suspend fun prepare(): Boolean {
+        val current = engine ?: return false
+        if (!current.systemAvailable()) return false
+        return interpret(PROBE_UTTERANCE) is LocalInterpret.CommandReady
+    }
+    override suspend fun interpret(utterance: String): LocalInterpret {
+        val current = engine ?: return LocalInterpret.Unparseable("")
+        return parseGemmaCommand(current.systemComplete(utterance))
+    }
+}
+
+class IosGemmaModel : OnDeviceModel by IosBundledModel(
+    ModelTier.Gemma1B,
+    BUNDLED_GEMMA_1B.fileName,
+    ::parseGemmaCommand,
+)
+
+class IosFunctionGemmaModel : OnDeviceModel by IosBundledModel(
+    ModelTier.FunctionGemma,
+    BUNDLED_FUNCTION_GEMMA.fileName,
+    ::parseFunctionCall,
+)

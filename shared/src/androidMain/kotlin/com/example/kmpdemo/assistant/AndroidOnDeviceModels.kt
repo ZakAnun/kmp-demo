@@ -109,5 +109,3 @@ class MlKitSystemModel : OnDeviceModel {
         return parseGemmaCommand(text)
     }
 }
-
-const val PROBE_UTTERANCE = "把内容测试分享出去"

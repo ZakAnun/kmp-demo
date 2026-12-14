@@ -1,6 +1,7 @@
 package com.example.kmpdemo.assistant
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -23,5 +24,20 @@ class ModelFilesTest {
     @Test
     fun functionGemmaAcceptsMobileActionsSize() {
         assertTrue(modelFileAccepted(BUNDLED_FUNCTION_GEMMA, 289_000_000))
+    }
+
+    @Test
+    fun iosShareIsNotAUrl() {
+        assertEquals(IosExecution.Share, classifyIosCommand(OsCommand("share")))
+    }
+
+    @Test
+    fun iosUrlStaysUrl() {
+        assertEquals(IosExecution.OpenUrl("https://example.com"), classifyIosCommand(OsCommand("https://example.com")))
+    }
+
+    @Test
+    fun iosBlankIsRejected() {
+        assertEquals(IosExecution.Rejected, classifyIosCommand(OsCommand(" ")))
     }
 }

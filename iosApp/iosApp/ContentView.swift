@@ -17,6 +17,7 @@ struct ContentView: View {
             userId: "sample-user"
         )
         SharedFeatureBootstrapKt.installHostContext(config: config)
+        IosAssistantBridgeKt.installIosAssistantEngine(value: BundledAssistantEngine())
     }
 
     var body: some View {
@@ -24,6 +25,7 @@ struct ContentView: View {
             .ignoresSafeArea()
             .onDisappear {
                 SharedFeatureBootstrapKt.clearHostContext()
+                IosAssistantBridgeKt.clearIosAssistantEngine()
             }
     }
 }

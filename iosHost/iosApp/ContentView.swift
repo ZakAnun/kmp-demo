@@ -15,11 +15,13 @@ struct ContentView: View {
                     userId: "host-user-001"
                 )
                 SharedFeatureBootstrapKt.installHostContext(config: config)
+                IosAssistantBridgeKt.installIosAssistantEngine(value: BundledAssistantEngine())
                 showFeature = true
             }
         }
         .sheet(isPresented: $showFeature, onDismiss: {
             SharedFeatureBootstrapKt.clearHostContext()
+            IosAssistantBridgeKt.clearIosAssistantEngine()
         }) {
             FeatureView()
                 .ignoresSafeArea()
