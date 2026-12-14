@@ -40,6 +40,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -63,6 +64,7 @@ fun AssistantOverlay() {
                         executeConfirmedCommand(confirmed.command)
                     }
                 } catch (error: Throwable) {
+                    if (error is CancellationException) throw error
                     error.message?.takeIf { it.isNotBlank() } ?: "当前系统无法执行"
                 }
                 if (failure != null) {
@@ -77,7 +79,8 @@ fun AssistantOverlay() {
             withContext(Dispatchers.IO) {
                 router.prepare()
             }
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
             PrepareResult.Unavailable
         }
         dispatch(AssistantEvent.Prepared(prepared))
@@ -159,6 +162,7 @@ fun AssistantOverlay() {
                                     router.interpret(draft)
                                 }
                             } catch (error: Throwable) {
+                                if (error is CancellationException) throw error
                                 TurnResult.Failed(error.message?.takeIf { it.isNotBlank() } ?: "云端没有返回可执行命令")
                             }
                             dispatch(AssistantEvent.TurnArrived(result))
