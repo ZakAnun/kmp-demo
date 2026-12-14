@@ -18,7 +18,7 @@ interface HostContext {
  * 1. 若打开前已 [install]，以 install 的实例为准（可保留 [AndroidHostContext] 对宿主 Activity 的引用）。
  * 2. 若未 install，则从 Intent 的 [EXTRA_SHOP_ID] / [EXTRA_USER_ID] 构造 [SimpleHostContext]。
  *
- * 请在主线程调用 install / clear。iOS 在 present 共享页前 install，dismiss 后 clear。
+ * 请在主线程调用 install / clear。对外请优先使用 [FeatureEntry.attach] / [FeatureEntry.clear]。
  */
 object SharedFeatureRuntime {
     private var hostContext: HostContext? = null

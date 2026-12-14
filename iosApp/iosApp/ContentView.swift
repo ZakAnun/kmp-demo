@@ -12,10 +12,11 @@ struct ComposeView: UIViewControllerRepresentable {
 
 struct ContentView: View {
     init() {
-        SharedFeatureBootstrapKt.installHostContext(
+        let config = FeatureLaunchConfig(
             shopId: "sample-shop-001",
             userId: "sample-user"
         )
+        SharedFeatureBootstrapKt.installHostContext(config: config)
     }
 
     var body: some View {

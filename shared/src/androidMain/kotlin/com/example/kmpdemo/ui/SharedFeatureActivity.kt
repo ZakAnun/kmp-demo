@@ -6,13 +6,16 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import com.example.kmpdemo.host.AndroidHostContext
-import com.example.kmpdemo.host.SharedFeatureRuntime
+import com.example.kmpdemo.host.FeatureEntry
+import com.example.kmpdemo.host.FeatureLaunchConfig
+import com.example.kmpdemo.host.putFeatureLaunchConfig
+import com.example.kmpdemo.host.readFeatureLaunchConfig
 import com.example.kmpdemo.host.SimpleHostContext
 
 /**
  * 宿主嵌入入口。传参方式二选一（不要混用且指望 Intent 覆盖 install）：
- * - **推荐**：打开前 [SharedFeatureRuntime.install]（如 [com.example.kmpdemo.host.AndroidHostContext]）
- * - **兜底**：仅 [createIntent] 传 extra，由 [ensureHostContextFromIntentIfNeeded] 构造 [SimpleHostContext]
+ * - **推荐**：打开前 [FeatureEntry.attach]（如 [com.example.kmpdemo.host.AndroidHostContext]）
+ * - **legacy**：仅 [createIntent] 传 [FeatureLaunchConfig]，由 [ensureHostContextFromIntentIfNeeded] 再 attach
  */
 class SharedFeatureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -26,19 +29,18 @@ class SharedFeatureActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        SharedFeatureRuntime.clear()
+        FeatureEntry.clear()
         super.onDestroy()
     }
 
     private fun ensureHostContextFromIntentIfNeeded() {
-        if (SharedFeatureRuntime.currentHostContext() != null) {
+        if (com.example.kmpdemo.host.SharedFeatureRuntime.currentHostContext() != null) {
             return
         }
-        val shopId = intent.getStringExtra(EXTRA_SHOP_ID) ?: DEFAULT_SHOP_ID
-        val userId = intent.getStringExtra(EXTRA_USER_ID)
-        SharedFeatureRuntime.install(
-            SimpleHostContext(shopId, userId) { orderId ->
-                AndroidHostContext(this, shopId, userId).openNativeOrderDetail(orderId)
+        val config = readFeatureLaunchConfig(intent)
+        FeatureEntry.attach(
+            SimpleHostContext(config.shopId, config.userId) { orderId ->
+                AndroidHostContext(this, config.shopId, config.userId).openNativeOrderDetail(orderId)
             },
         )
     }
@@ -46,17 +48,18 @@ class SharedFeatureActivity : ComponentActivity() {
     companion object {
         const val EXTRA_SHOP_ID = "com.example.kmpdemo.extra.SHOP_ID"
         const val EXTRA_USER_ID = "com.example.kmpdemo.extra.USER_ID"
-        private const val DEFAULT_SHOP_ID = "unknown-shop"
 
-        /** 在未 install 时使用；若已 install，extra 不会被读取。 */
+        /** legacy：仅传 [FeatureLaunchConfig]；推荐路径仍为先 [FeatureEntry.attach]。 */
+        fun createIntent(
+            context: Context,
+            config: FeatureLaunchConfig,
+        ): Intent =
+            Intent(context, SharedFeatureActivity::class.java).putFeatureLaunchConfig(config)
+
         fun createIntent(
             context: Context,
             shopId: String,
             userId: String?,
-        ): Intent =
-            Intent(context, SharedFeatureActivity::class.java).apply {
-                putExtra(EXTRA_SHOP_ID, shopId)
-                putExtra(EXTRA_USER_ID, userId)
-            }
+        ): Intent = createIntent(context, FeatureLaunchConfig(shopId, userId))
     }
 }

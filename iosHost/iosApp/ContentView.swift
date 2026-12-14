@@ -10,10 +10,11 @@ struct ContentView: View {
             Text("存量 iOS 宿主")
                 .font(.title2)
             Button("打开 KMP 共享页（注入 HostContext）") {
-                SharedFeatureBootstrapKt.installHostContext(
+                let config = FeatureLaunchConfig(
                     shopId: "host-shop-10086",
                     userId: "host-user-001"
                 )
+                SharedFeatureBootstrapKt.installHostContext(config: config)
                 showFeature = true
             }
         }

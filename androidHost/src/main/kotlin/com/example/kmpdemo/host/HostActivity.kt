@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.example.kmpdemo.host.FeatureLaunchConfig
 import com.example.kmpdemo.ui.SharedFeatureActivity
 
 class HostActivity : Activity() {
@@ -18,11 +19,12 @@ class HostActivity : Activity() {
         val installButton = Button(this).apply {
             text = "方式1：install 后打开（推荐）"
             setOnClickListener {
-                SharedFeatureRuntime.install(
+                val config = hostConfig()
+                FeatureEntry.attach(
                     AndroidHostContext(
                         activity = this@HostActivity,
-                        shopId = HOST_SHOP_ID,
-                        userId = HOST_USER_ID,
+                        shopId = config.shopId,
+                        userId = config.userId,
                     ),
                 )
                 startActivity(Intent(this@HostActivity, SharedFeatureActivity::class.java))
@@ -31,12 +33,11 @@ class HostActivity : Activity() {
         val intentButton = Button(this).apply {
             text = "方式2：仅 Intent 传参（不 install）"
             setOnClickListener {
-                SharedFeatureRuntime.clear()
+                FeatureEntry.clear()
                 startActivity(
                     SharedFeatureActivity.createIntent(
                         context = this@HostActivity,
-                        shopId = HOST_SHOP_ID,
-                        userId = HOST_USER_ID,
+                        config = hostConfig(),
                     ),
                 )
             }
@@ -51,6 +52,9 @@ class HostActivity : Activity() {
             },
         )
     }
+
+    private fun hostConfig(): FeatureLaunchConfig =
+        FeatureLaunchConfig(shopId = HOST_SHOP_ID, userId = HOST_USER_ID)
 
     companion object {
         private const val HOST_SHOP_ID = "host-shop-10086"
