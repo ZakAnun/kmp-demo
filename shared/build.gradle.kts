@@ -17,6 +17,8 @@ kotlin {
     androidTarget {
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_17)
+            // litertlm-android 0.18.0 的 Kotlin metadata 是 2.4.0，当前编译器是 2.2.21。
+            freeCompilerArgs.add("-Xskip-metadata-version-check")
         }
         publishLibraryVariants("release")
     }
@@ -50,6 +52,8 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
             implementation(libs.ktor.client.okhttp)
+            implementation(libs.litertlm.android)
+            implementation(libs.mlkit.genai.prompt)
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
@@ -69,6 +73,13 @@ android {
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
+    }
+    sourceSets.getByName("main").assets.apply {
+        srcDir(rootProject.layout.projectDirectory.dir("models"))
+        include("*.litertlm")
+    }
+    androidResources {
+        noCompress += "litertlm"
     }
 }
 
