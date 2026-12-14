@@ -16,12 +16,15 @@ fetch() {
       return 0
     fi
   fi
-  curl -fL --retry 3 -o "$out" "$url"
-  size=$(wc -c < "$out" | tr -d ' ')
+  partial="$dest/.$name.partial"
+  curl -fL --retry 3 -o "$partial" "$url"
+  size=$(wc -c < "$partial" | tr -d ' ')
   if [ "$size" -lt "$min" ] || [ "$size" -gt "$max" ]; then
+    rm -f "$partial"
     echo "$name size $size is outside $min..$max" >&2
     exit 1
   fi
+  mv -f "$partial" "$out"
 }
 fetch gemma3-1b-it-int4.litertlm \
   "https://huggingface.co/aoiandroid/cription-agent-models/resolve/main/gemma3-1b-it-int4.litertlm" \
