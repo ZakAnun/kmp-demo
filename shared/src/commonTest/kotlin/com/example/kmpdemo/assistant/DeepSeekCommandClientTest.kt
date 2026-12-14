@@ -1,5 +1,9 @@
 package com.example.kmpdemo.assistant
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -29,5 +33,25 @@ class DeepSeekCommandClientTest {
     @Test
     fun emptyChoicesReturnNull() {
         assertNull(parseDeepSeekResponse("""{"choices":[]}"""))
+    }
+
+    @Test
+    fun utteranceWithQuotesAndControlsStaysValidJson() {
+        val utterance = "say \"hi\" \\ path\n\r\t\u0001"
+        val body = deepSeekRequestBody(utterance, DeviceOs.Android)
+        val root = Json.parseToJsonElement(body).jsonObject
+        assertEquals("deepseek-flash", root["model"]?.jsonPrimitive?.content)
+        val content = root["messages"]!!.jsonArray.first().jsonObject["content"]!!.jsonPrimitive.content
+        assertTrue(content.contains(utterance))
+    }
+
+    @Test
+    fun unexpectedJsonShapesReturnNull() {
+        assertNull(parseDeepSeekResponse("""{"choices":{}}"""))
+        assertNull(
+            parseDeepSeekResponse(
+                """{"choices":[{"message":{"content":{"nested":true}}}]}""",
+            ),
+        )
     }
 }

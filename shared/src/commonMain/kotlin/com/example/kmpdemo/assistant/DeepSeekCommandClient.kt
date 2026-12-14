@@ -8,10 +8,11 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 private val deepSeekJson = Json { ignoreUnknownKeys = true }
 
@@ -22,17 +23,16 @@ fun deepSeekRequestBody(utterance: String, os: DeviceOs): String {
         形状固定为 {"needsReasoning":false,"command":"...","parameters":{}}。
         Android 的 command 必须是 Intent action。iOS 的 command 必须是 URL，或字符串 share。
         parameters 的值只能是字符串、数字或布尔值。
-        用户的话：$utterance
-    """.trimIndent()
+        用户的话：
+    """.trimIndent().trimEnd() + utterance
     return """{"model":"deepseek-flash","messages":[{"role":"system","content":${jsonString(instruction)}}],"response_format":{"type":"json_object"},"thinking":{"type":"disabled"},"stream":false}"""
 }
 
 fun parseDeepSeekResponse(payload: String): OsCommand? {
     val root = runCatching { deepSeekJson.parseToJsonElement(payload).jsonObject }.getOrNull() ?: return null
-    val text = root["choices"]?.jsonArray?.firstOrNull()
-        ?.jsonObject?.get("message")?.jsonObject
-        ?.get("content")?.jsonPrimitive?.contentOrNull
-        ?: return null
+    val first = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return null
+    val message = first["message"] as? JsonObject ?: return null
+    val text = (message["content"] as? JsonPrimitive)?.contentOrNull ?: return null
     return (parseGemmaCommand(text) as? LocalInterpret.CommandReady)?.command
 }
 
@@ -55,10 +55,15 @@ private fun jsonString(value: String): String =
     buildString {
         append('"')
         value.forEach { ch ->
-            when (ch) {
-                '\\' -> append("\\\\")
-                '"' -> append("\\\"")
-                '\n' -> append("\\n")
+            when {
+                ch == '\\' -> append("\\\\")
+                ch == '"' -> append("\\\"")
+                ch == '\b' -> append("\\b")
+                ch == '\u000C' -> append("\\f")
+                ch == '\n' -> append("\\n")
+                ch == '\r' -> append("\\r")
+                ch == '\t' -> append("\\t")
+                ch.code < 0x20 -> append("\\u${ch.code.toString(16).padStart(4, '0')}")
                 else -> append(ch)
             }
         }
