@@ -23,6 +23,17 @@ kotlin {
         publishLibraryVariants("release")
     }
 
+    // compileCommonMainKotlinMetadata 不走 androidTarget。classpath 上的 kotlin-stdlib 2.4.0 需要同样跳过 metadata 版本检查。
+    targets.matching { it.name == "metadata" }.configureEach {
+        compilations.configureEach {
+            compileTaskProvider.configure {
+                compilerOptions {
+                    freeCompilerArgs.add("-Xskip-metadata-version-check")
+                }
+            }
+        }
+    }
+
     val xcf = XCFramework("Shared")
     listOf(iosArm64(), iosSimulatorArm64()).forEach { iosTarget ->
         iosTarget.binaries.framework {

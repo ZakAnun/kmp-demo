@@ -37,6 +37,8 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        // 已发布 shared 的 litertlm 传递依赖带有 Kotlin 2.4 metadata，宿主编译器仍是 2.2.21。
+        freeCompilerArgs.add("-Xskip-metadata-version-check")
     }
 }
 
