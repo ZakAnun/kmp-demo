@@ -16,6 +16,8 @@ struct ContentView: View {
                 )
                 SharedFeatureBootstrapKt.installHostContext(config: config)
                 IosAssistantBridgeKt.installIosAssistantEngine(value: BundledAssistantEngine())
+                let apiKey = Bundle.main.object(forInfoDictionaryKey: "DEEPSEEK_API_KEY") as? String ?? ""
+                CloudAccess.shared.install(apiKey: apiKey)
                 showFeature = true
             }
         }

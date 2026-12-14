@@ -54,4 +54,19 @@ class AssistantUiTest {
         val next = reduceAssistant(start, AssistantEvent.Confirm)
         assertEquals(command, assertIs<TurnResult.Confirmed>(next.turn).command)
     }
+
+    @Test
+    fun closeConversationClearsDraftAndTurn() {
+        val start = AssistantUiState(
+            conversationOpen = true,
+            draft = "你好",
+            turn = TurnResult.Failed("x"),
+            prepare = PrepareResult.Ready(ModelTier.Gemma1B),
+        )
+        val next = reduceAssistant(start, AssistantEvent.CloseConversation)
+        assertEquals(false, next.conversationOpen)
+        assertEquals("", next.draft)
+        assertEquals(null, next.turn)
+        assertEquals(PrepareResult.Ready(ModelTier.Gemma1B), next.prepare)
+    }
 }

@@ -24,6 +24,11 @@ fun clearIosAssistantEngine() {
     engine = null
 }
 
+internal fun executeInstalledIosCommand(command: String, text: String): String {
+    val current = engine ?: return "当前系统无法执行"
+    return current.execute(command, text)
+}
+
 class IosBundledModel(
     override val tier: ModelTier,
     private val fileName: String,

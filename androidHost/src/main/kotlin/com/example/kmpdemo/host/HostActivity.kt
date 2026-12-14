@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.example.kmpdemo.assistant.CloudAccess
 import com.example.kmpdemo.host.FeatureLaunchConfig
 import com.example.kmpdemo.ui.SharedFeatureActivity
 
@@ -19,6 +20,7 @@ class HostActivity : Activity() {
         val installButton = Button(this).apply {
             text = "方式1：install 后打开（推荐）"
             setOnClickListener {
+                CloudAccess.install(BuildConfig.DEEPSEEK_API_KEY)
                 val config = hostConfig()
                 FeatureEntry.attach(
                     AndroidHostContext(
@@ -33,6 +35,7 @@ class HostActivity : Activity() {
         val intentButton = Button(this).apply {
             text = "方式2：仅 Intent 传参（不 install）"
             setOnClickListener {
+                CloudAccess.install(BuildConfig.DEEPSEEK_API_KEY)
                 FeatureEntry.clear()
                 startActivity(
                     SharedFeatureActivity.createIntent(
