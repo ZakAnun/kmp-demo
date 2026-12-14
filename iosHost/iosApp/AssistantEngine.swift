@@ -5,21 +5,26 @@ import LiteRTLM
 import FoundationModels
 
 final class BundledAssistantEngine: NSObject, IosAssistantEngine {
+    private static let unavailable = "当前系统无法执行"
     private var engine: Engine?
 
     func prepare(fileName: String) -> Bool {
-        guard let path = Bundle.main.path(forResource: (fileName as NSString).deletingPathExtension, ofType: "litertlm") else {
-            return false
+        guard let path = bundledModelPath(fileName) else { return false }
+        if openBackend(path: path, backend: .gpu) { return true }
+        return openBackend(path: path, backend: .cpu())
+    }
+
+    func bundledFileBytes(fileName: String) -> Int64 {
+        guard let path = bundledModelPath(fileName) else { return 0 }
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+              let size = attributes[.size] as? NSNumber else {
+            return 0
         }
-        do {
-            let config = try EngineConfig(modelPath: path, backend: .cpu(), cacheDir: NSTemporaryDirectory())
-            let created = Engine(engineConfig: config)
-            try awaitInitialize(created)
-            engine = created
-            return true
-        } catch {
-            return false
-        }
+        return size.int64Value
+    }
+
+    func releasePrepared() {
+        engine = nil
     }
 
     func complete(utterance: String) -> String {
@@ -50,14 +55,76 @@ final class BundledAssistantEngine: NSObject, IosAssistantEngine {
     func execute(command: String, text: String) -> String {
         let kind = IosExecutionKt.classifyIosCommand(command: OsCommand(command: command, parameters: [:]))
         if kind is IosExecutionShare {
-            return presentShare(text: text) ? "" : "当前系统无法执行"
+            let presented = invokeOnMain { presentShare(text: text) }
+            return presented ? "" : Self.unavailable
         }
         if let open = kind as? IosExecutionOpenUrl {
-            guard let destination = URL(string: open.url) else { return "当前系统无法执行" }
-            UIApplication.shared.open(destination)
-            return ""
+            guard let destination = URL(string: open.url) else { return Self.unavailable }
+            return openObserved(destination)
         }
-        return "当前系统无法执行"
+        return Self.unavailable
+    }
+
+    private func bundledModelPath(_ fileName: String) -> String? {
+        Bundle.main.path(
+            forResource: (fileName as NSString).deletingPathExtension,
+            ofType: "litertlm"
+        )
+    }
+
+    private func openBackend(path: String, backend: Backend) -> Bool {
+        releasePrepared()
+        do {
+            let config = try EngineConfig(modelPath: path, backend: backend, cacheDir: NSTemporaryDirectory())
+            let created = Engine(engineConfig: config)
+            do {
+                try awaitInitialize(created)
+            } catch {
+                return false
+            }
+            engine = created
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func invokeOnMain<T>(_ work: () -> T) -> T {
+        if Thread.isMainThread {
+            return work()
+        }
+        return DispatchQueue.main.sync(execute: work)
+    }
+
+    private func openObserved(_ url: URL) -> String {
+        if Thread.isMainThread {
+            return waitForOpen(url)
+        }
+        let box = ResultBox<String>()
+        let semaphore = DispatchSemaphore(value: 0)
+        DispatchQueue.main.async {
+            self.finishOpen(url) { value in
+                box.value = value
+                semaphore.signal()
+            }
+        }
+        semaphore.wait()
+        return box.value ?? Self.unavailable
+    }
+
+    private func waitForOpen(_ url: URL) -> String {
+        var outcome: String?
+        finishOpen(url) { outcome = $0 }
+        while outcome == nil {
+            RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05))
+        }
+        return outcome ?? Self.unavailable
+    }
+
+    private func finishOpen(_ url: URL, done: @escaping (String) -> Void) {
+        UIApplication.shared.open(url, options: [:]) { success in
+            done(success ? "" : Self.unavailable)
+        }
     }
 
     private func presentShare(text: String) -> Bool {

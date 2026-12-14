@@ -6,6 +6,8 @@ interface IosAssistantEngine {
     fun systemAvailable(): Boolean
     fun systemComplete(utterance: String): String
     fun execute(command: String, text: String): String
+    fun bundledFileBytes(fileName: String): Long
+    fun releasePrepared()
 }
 
 private var engine: IosAssistantEngine? = null
@@ -25,8 +27,18 @@ class IosBundledModel(
 ) : OnDeviceModel {
     override suspend fun prepare(): Boolean {
         val current = engine ?: return false
+        val spec = when (fileName) {
+            BUNDLED_GEMMA_1B.fileName -> BUNDLED_GEMMA_1B
+            BUNDLED_FUNCTION_GEMMA.fileName -> BUNDLED_FUNCTION_GEMMA
+            else -> return false
+        }
+        if (!modelFileAccepted(spec, current.bundledFileBytes(fileName))) return false
         if (!current.prepare(fileName)) return false
-        return interpret(PROBE_UTTERANCE) is LocalInterpret.CommandReady
+        if (interpret(PROBE_UTTERANCE) !is LocalInterpret.CommandReady) {
+            current.releasePrepared()
+            return false
+        }
+        return true
     }
 
     override suspend fun interpret(utterance: String): LocalInterpret {
