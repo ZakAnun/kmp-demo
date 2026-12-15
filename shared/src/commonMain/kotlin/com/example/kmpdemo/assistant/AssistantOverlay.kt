@@ -1,5 +1,3 @@
-@file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
-
 package com.example.kmpdemo.assistant
 
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -96,7 +94,7 @@ fun AssistantOverlay() {
             val confirmed = next.turn as? TurnResult.Confirmed ?: return
             startTurn {
                 val failure = try {
-                    withContext(Dispatchers.IO) {
+                    withContext(Dispatchers.Default) {
                         executeConfirmedCommand(confirmed.command)
                     }
                 } catch (error: Throwable) {
@@ -114,7 +112,7 @@ fun AssistantOverlay() {
 
     LaunchedEffect(Unit) {
         val prepared = try {
-            withContext(Dispatchers.IO) {
+            withContext(Dispatchers.Default) {
                 router.prepare()
             }
         } catch (error: Throwable) {
@@ -194,7 +192,7 @@ fun AssistantOverlay() {
                     if (!ui.value.inputEnabled || draft.isBlank()) return@ConversationLayer
                     startTurn {
                         val result = try {
-                            withContext(Dispatchers.IO) {
+                            withContext(Dispatchers.Default) {
                                 router.interpret(draft)
                             }
                         } catch (error: Throwable) {
