@@ -1,5 +1,7 @@
 package com.example.kmpdemo.assistant
 
+import kotlin.coroutines.cancellation.CancellationException
+
 enum class DeviceOs { Android, Ios }
 
 interface OnDeviceModel {
@@ -22,7 +24,14 @@ class CommandRouter(
     suspend fun prepare(): PrepareResult {
         active = null
         for (model in modelsInOrder) {
-            if (model.prepare()) {
+            val ready = try {
+                model.prepare()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                false
+            }
+            if (ready) {
                 active = model
                 return PrepareResult.Ready(model.tier)
             }

@@ -8,12 +8,18 @@ import com.google.ai.edge.litertlm.EngineConfig
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.prompt.Generation
 import java.io.File
+import java.io.IOException
 
 fun unpackBundledModel(context: Context, spec: ModelFileSpec): File? {
     val out = File(context.filesDir, spec.fileName)
     if (!modelFileAccepted(spec, out.length())) {
-        context.assets.open(spec.fileName).use { input ->
-            out.outputStream().use { output -> input.copyTo(output) }
+        try {
+            context.assets.open(spec.fileName).use { input ->
+                out.outputStream().use { output -> input.copyTo(output) }
+            }
+        } catch (_: IOException) {
+            out.delete()
+            return null
         }
     }
     return out.takeIf { modelFileAccepted(spec, it.length()) }

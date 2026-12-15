@@ -1,3 +1,5 @@
+@file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+
 package com.example.kmpdemo.assistant
 
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -23,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -51,14 +55,46 @@ fun AssistantOverlay() {
     val ui = remember { mutableStateOf(AssistantUiState()) }
     val router = remember { createAssistantRouter() }
     val scope = rememberCoroutineScope()
+    val turns = remember { InFlightTurns() }
     var submitting by remember { mutableStateOf(false) }
 
-    fun dispatch(event: AssistantEvent) {
+    fun dropInFlight() {
+        turns.invalidate()
+        submitting = false
+    }
+
+    var dispatch: (AssistantEvent) -> Unit = {}
+
+    fun startTurn(body: suspend () -> AssistantEvent?) {
+        if (submitting) return
+        val ticket = turns.open()
+        submitting = true
+        val job = scope.launch {
+            try {
+                val event = body()
+                if (event != null && turns.isCurrent(ticket)) {
+                    dispatch(event)
+                }
+            } finally {
+                if (turns.isCurrent(ticket)) {
+                    submitting = false
+                    turns.job = null
+                }
+            }
+        }
+        turns.job = job
+    }
+
+    dispatch = fun(event: AssistantEvent) {
+        if (event == AssistantEvent.CloseConversation) {
+            dropInFlight()
+        }
+        if (event == AssistantEvent.Confirm && submitting) return
         val next = reduceAssistant(ui.value, event)
         ui.value = next
         if (event == AssistantEvent.Confirm) {
             val confirmed = next.turn as? TurnResult.Confirmed ?: return
-            scope.launch {
+            startTurn {
                 val failure = try {
                     withContext(Dispatchers.IO) {
                         executeConfirmedCommand(confirmed.command)
@@ -67,11 +103,13 @@ fun AssistantOverlay() {
                     if (error is CancellationException) throw error
                     error.message?.takeIf { it.isNotBlank() } ?: "当前系统无法执行"
                 }
-                if (failure != null) {
-                    dispatch(AssistantEvent.TurnArrived(TurnResult.Failed(failure)))
-                }
+                failure?.let { AssistantEvent.TurnArrived(TurnResult.Failed(it)) }
             }
         }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { turns.invalidate() }
     }
 
     LaunchedEffect(Unit) {
@@ -149,26 +187,21 @@ fun AssistantOverlay() {
             ConversationLayer(
                 state = state,
                 submitting = submitting,
-                onEvent = ::dispatch,
+                onEvent = dispatch,
                 onSubmit = {
                     if (submitting) return@ConversationLayer
                     val draft = ui.value.draft
                     if (!ui.value.inputEnabled || draft.isBlank()) return@ConversationLayer
-                    submitting = true
-                    scope.launch {
-                        try {
-                            val result = try {
-                                withContext(Dispatchers.IO) {
-                                    router.interpret(draft)
-                                }
-                            } catch (error: Throwable) {
-                                if (error is CancellationException) throw error
-                                TurnResult.Failed(error.message?.takeIf { it.isNotBlank() } ?: "云端没有返回可执行命令")
+                    startTurn {
+                        val result = try {
+                            withContext(Dispatchers.IO) {
+                                router.interpret(draft)
                             }
-                            dispatch(AssistantEvent.TurnArrived(result))
-                        } finally {
-                            submitting = false
+                        } catch (error: Throwable) {
+                            if (error is CancellationException) throw error
+                            TurnResult.Failed(error.message?.takeIf { it.isNotBlank() } ?: "云端没有返回可执行命令")
                         }
+                        AssistantEvent.TurnArrived(result)
                     }
                 },
             )
@@ -254,6 +287,24 @@ private fun ConversationLayer(
             }
         }
     }
+}
+
+private class InFlightTurns {
+    var current: Int = 0
+    var job: Job? = null
+
+    fun open(): Int {
+        current += 1
+        return current
+    }
+
+    fun invalidate() {
+        current += 1
+        job?.cancel()
+        job = null
+    }
+
+    fun isCurrent(ticket: Int): Boolean = ticket == current
 }
 
 private fun ModelTier.displayName(): String = when (this) {

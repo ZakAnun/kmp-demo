@@ -143,12 +143,34 @@ final class BundledAssistantEngine: NSObject, IosAssistantEngine {
 
     private func presentShare(text: String) -> Bool {
         let controller = UIActivityViewController(activityItems: [text], applicationActivities: nil)
-        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-              let root = scene.windows.first?.rootViewController else {
+        guard let presenter = sharePresenter(),
+              let anchor = presenter.viewIfLoaded,
+              anchor.window != nil else {
             return false
         }
-        root.present(controller, animated: true)
+        if let popover = controller.popoverPresentationController {
+            popover.sourceView = anchor
+            popover.sourceRect = CGRect(x: anchor.bounds.midX, y: anchor.bounds.midY, width: 1, height: 1)
+            popover.permittedArrowDirections = []
+        }
+        presenter.present(controller, animated: true)
         return true
+    }
+
+    private func sharePresenter() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes
+        let windowScenes = scenes.compactMap { $0 as? UIWindowScene }
+        let scene = windowScenes.first {
+            $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive
+        } ?? (scenes.first as? UIWindowScene)
+        guard let scene else { return nil }
+        guard var presenter = (scene.keyWindow ?? scene.windows.first)?.rootViewController else {
+            return nil
+        }
+        while let presented = presenter.presentedViewController {
+            presenter = presented
+        }
+        return presenter
     }
 
     private func awaitInitialize(_ created: Engine) throws {

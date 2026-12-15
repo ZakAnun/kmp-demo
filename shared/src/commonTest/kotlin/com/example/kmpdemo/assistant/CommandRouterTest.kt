@@ -16,6 +16,31 @@ class CommandRouterTest {
     }
 
     @Test
+    fun prepareExceptionFallsToNextModelWithoutCloud() = runTest {
+        val cloud = FakeCloud()
+        val failed = FakeModel(
+            ModelTier.System,
+            ready = true,
+            interpret = LocalInterpret.NeedsReasoning,
+            prepareError = IllegalStateException("tier failed"),
+        )
+        val ready = FakeModel(
+            ModelTier.Gemma1B,
+            ready = true,
+            interpret = LocalInterpret.CommandReady(OsCommand("share")),
+        )
+        val router = router(
+            failed,
+            ready,
+            FakeModel(ModelTier.FunctionGemma, true, LocalInterpret.NeedsReasoning),
+            cloud,
+        )
+        assertEquals(PrepareResult.Ready(ModelTier.Gemma1B), router.prepare())
+        assertEquals(1, ready.prepareCalls)
+        assertEquals(0, cloud.calls)
+    }
+
+    @Test
     fun gemmaProbeFailureFallsToFunctionGemma() = runTest {
         val gemma = FakeModel(ModelTier.Gemma1B, ready = false, interpret = LocalInterpret.NeedsReasoning)
         val small = FakeModel(ModelTier.FunctionGemma, ready = true, interpret = LocalInterpret.CommandReady(OsCommand("share")))
@@ -72,10 +97,12 @@ private class FakeModel(
     override val tier: ModelTier,
     private val ready: Boolean,
     private val interpret: LocalInterpret,
+    private val prepareError: Throwable? = null,
 ) : OnDeviceModel {
     var prepareCalls = 0
     override suspend fun prepare(): Boolean {
         prepareCalls += 1
+        prepareError?.let { throw it }
         return ready
     }
     override suspend fun interpret(utterance: String): LocalInterpret = interpret

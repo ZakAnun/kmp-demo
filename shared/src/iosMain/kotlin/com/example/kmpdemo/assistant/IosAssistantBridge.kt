@@ -20,6 +20,12 @@ fun installIosAssistantEngine(value: IosAssistantEngine) {
     engine = value
 }
 
+fun installIosAssistantEngineIfEmpty(value: IosAssistantEngine) {
+    if (engine == null) {
+        engine = value
+    }
+}
+
 fun clearIosAssistantEngine() {
     engine = null
 }
