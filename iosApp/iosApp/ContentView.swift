@@ -19,17 +19,11 @@ struct ContentView: View {
         SharedFeatureBootstrapKt.installHostContext(config: config)
         let apiKey = Bundle.main.object(forInfoDictionaryKey: "DEEPSEEK_API_KEY") as? String ?? ""
         CloudAccess.shared.install(apiKey: apiKey)
+        IosAssistantBridgeKt.installIosAssistantEngineIfEmpty(value: BundledAssistantEngine())
     }
 
     var body: some View {
         ComposeView()
             .ignoresSafeArea()
-            .onAppear {
-                IosAssistantBridgeKt.installIosAssistantEngineIfEmpty(value: BundledAssistantEngine())
-            }
-            .onDisappear {
-                SharedFeatureBootstrapKt.clearHostContext()
-                IosAssistantBridgeKt.clearIosAssistantEngine()
-            }
     }
 }

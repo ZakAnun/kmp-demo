@@ -26,6 +26,16 @@ class AndroidCommandExecutorTest {
     }
 
     @Test
+    fun calendarCategoryIsNotAnExtra() {
+        val spec = OsCommand(
+            "android.intent.action.MAIN",
+            mapOf("category" to CommandParameter.Text("android.intent.category.APP_CALENDAR")),
+        ).toIntentSpec()
+        assertEquals(listOf("android.intent.category.APP_CALENDAR"), spec?.categories)
+        assertEquals(null, spec?.strings?.get("category"))
+    }
+
+    @Test
     fun blankActionIsNull() {
         assertNull(OsCommand("  ").toIntentSpec())
     }

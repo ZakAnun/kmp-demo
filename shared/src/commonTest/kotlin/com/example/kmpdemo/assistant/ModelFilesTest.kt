@@ -37,6 +37,11 @@ class ModelFilesTest {
     }
 
     @Test
+    fun iosCalendarUrlOpensCalendar() {
+        assertEquals(IosExecution.OpenUrl("calshow://"), classifyIosCommand(OsCommand("calshow://")))
+    }
+
+    @Test
     fun iosBlankIsRejected() {
         assertEquals(IosExecution.Rejected, classifyIosCommand(OsCommand(" ")))
     }

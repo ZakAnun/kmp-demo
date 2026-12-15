@@ -15,9 +15,10 @@ fun parseGemmaCommand(raw: String): LocalInterpret {
     val obj = raw.toJsonObject() ?: return LocalInterpret.Unparseable(raw)
     val needsReasoning = obj.boolean("needsReasoning") == true
     if (needsReasoning) return LocalInterpret.NeedsReasoning
-    val command = obj.string("command").orEmpty()
+    val command = obj.string("command").orEmpty().ifBlank { obj.string("name").orEmpty() }
     if (command.isBlank()) return LocalInterpret.Unparseable(raw)
-    return LocalInterpret.CommandReady(OsCommand(command, obj.parameters("parameters")))
+    val parameters = if (obj["parameters"] != null) obj.parameters("parameters") else obj.parameters("arguments")
+    return LocalInterpret.CommandReady(OsCommand(command, parameters))
 }
 
 fun parseFunctionCall(raw: String): LocalInterpret {
@@ -27,8 +28,13 @@ fun parseFunctionCall(raw: String): LocalInterpret {
     return LocalInterpret.CommandReady(OsCommand(name, obj.parameters("arguments")))
 }
 
-private fun String.toJsonObject(): JsonObject? =
-    runCatching { json.parseToJsonElement(this).jsonObject }.getOrNull()
+private fun String.toJsonObject(): JsonObject? {
+    runCatching { json.parseToJsonElement(trim()).jsonObject }.getOrNull()?.let { return it }
+    val start = indexOf('{')
+    val end = lastIndexOf('}')
+    if (start < 0 || end <= start) return null
+    return runCatching { json.parseToJsonElement(substring(start, end + 1)).jsonObject }.getOrNull()
+}
 
 private fun JsonObject.string(key: String): String? =
     (this[key] as? JsonPrimitive)?.contentOrNull

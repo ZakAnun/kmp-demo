@@ -11,11 +11,22 @@ actual fun createAssistantRouter(): CommandRouter =
         ),
         cloud = DeepSeekCommandClient(createAppHttpClient(), CloudAccess::current),
         os = DeviceOs.Ios,
+        canExecute = ::commandIsExecutable,
     )
 
+internal actual fun commandIsExecutable(command: OsCommand): Boolean =
+    classifyIosCommand(command) !is IosExecution.Rejected
+
 internal actual fun executeConfirmedCommand(command: OsCommand): String? {
-    val text = (command.parameters["text"] as? CommandParameter.Text)?.value
-        ?: command.parameters.values.firstNotNullOfOrNull { (it as? CommandParameter.Text)?.value }
-        ?: ""
+    val text = iosPayloadText(command)
     return executeInstalledIosCommand(command.command, text).takeIf { it.isNotBlank() }
 }
+
+private val displayOnlyKeys = setOf("label", "mime", "data", "category")
+
+private fun iosPayloadText(command: OsCommand): String =
+    (command.parameters["text"] as? CommandParameter.Text)?.value
+        ?: command.parameters.entries.firstNotNullOfOrNull { (key, value) ->
+            if (key in displayOnlyKeys) null else (value as? CommandParameter.Text)?.value
+        }
+        ?: ""

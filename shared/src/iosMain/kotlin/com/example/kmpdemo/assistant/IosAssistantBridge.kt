@@ -1,5 +1,7 @@
 package com.example.kmpdemo.assistant
 
+import kotlin.coroutines.cancellation.CancellationException
+
 interface IosAssistantEngine {
     fun prepare(fileName: String): Boolean
     fun prepareCpu(fileName: String): Boolean
@@ -49,11 +51,11 @@ class IosBundledModel(
         }
         if (!modelFileAccepted(spec, current.bundledFileBytes(fileName))) return false
         if (!current.prepare(fileName)) return false
-        if (interpret(PROBE_UTTERANCE) is LocalInterpret.CommandReady) return true
+        if (current.complete(PROBE_UTTERANCE).isNotBlank()) return true
         if (current.liveBackend() == LIVE_BACKEND_GPU) {
             current.releasePrepared()
             if (!current.prepareCpu(fileName)) return false
-            if (interpret(PROBE_UTTERANCE) is LocalInterpret.CommandReady) return true
+            if (current.complete(PROBE_UTTERANCE).isNotBlank()) return true
         }
         current.releasePrepared()
         return false
@@ -61,7 +63,15 @@ class IosBundledModel(
 
     override suspend fun interpret(utterance: String): LocalInterpret {
         val current = engine ?: return LocalInterpret.Unparseable("")
-        return parse(current.complete(utterance))
+        val raw = try {
+            current.complete(utterance)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            return LocalInterpret.Unparseable(error.message.orEmpty())
+        }
+        runCatching { logAssistantReply(tier.name, raw) }
+        return parse(raw)
     }
 }
 
@@ -70,11 +80,19 @@ class IosSystemModel : OnDeviceModel {
     override suspend fun prepare(): Boolean {
         val current = engine ?: return false
         if (!current.systemAvailable()) return false
-        return interpret(PROBE_UTTERANCE) is LocalInterpret.CommandReady
+        return current.systemComplete(PROBE_UTTERANCE).isNotBlank()
     }
     override suspend fun interpret(utterance: String): LocalInterpret {
         val current = engine ?: return LocalInterpret.Unparseable("")
-        return parseGemmaCommand(current.systemComplete(utterance))
+        val raw = try {
+            current.systemComplete(utterance)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            return LocalInterpret.Unparseable(error.message.orEmpty())
+        }
+        runCatching { logAssistantReply(tier.name, raw) }
+        return parseGemmaCommand(raw)
     }
 }
 
@@ -87,5 +105,5 @@ class IosGemmaModel : OnDeviceModel by IosBundledModel(
 class IosFunctionGemmaModel : OnDeviceModel by IosBundledModel(
     ModelTier.FunctionGemma,
     BUNDLED_FUNCTION_GEMMA.fileName,
-    ::parseFunctionCall,
+    ::parseGemmaCommand,
 )

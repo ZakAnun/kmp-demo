@@ -2,6 +2,7 @@ package com.example.kmpdemo.assistant
 
 import android.content.Context
 import android.os.Build
+import kotlin.coroutines.cancellation.CancellationException
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
@@ -35,31 +36,33 @@ internal class LiteRtModel(
 
     override suspend fun prepare(): Boolean {
         val file = unpackBundledModel(context, spec) ?: return false
-        if (tryBackend(file, Backend.GPU())) return true
-        return tryBackend(file, Backend.CPU())
+        if (tryBackend(file) { Backend.GPU() }) return true
+        return tryBackend(file) { Backend.CPU() }
     }
 
-    private suspend fun tryBackend(file: File, backend: Backend): Boolean {
-        val created = Engine(
-            EngineConfig(
-                modelPath = file.absolutePath,
-                backend = backend,
-                cacheDir = context.cacheDir.absolutePath,
-            ),
-        )
-        val initialized = runCatching { created.initialize() }.isSuccess
-        if (!initialized) {
-            release(created)
-            return false
+    private suspend fun tryBackend(file: File, backend: () -> Backend): Boolean {
+        var created: Engine? = null
+        return try {
+            val engineForBackend = Engine(
+                EngineConfig(
+                    modelPath = file.absolutePath,
+                    backend = backend(),
+                    cacheDir = context.cacheDir.absolutePath,
+                ),
+            )
+            created = engineForBackend
+            engineForBackend.initialize()
+            engine = engineForBackend
+            val ready = generate(PROBE_UTTERANCE).isNotBlank()
+            if (!ready) release(engineForBackend)
+            ready
+        } catch (error: CancellationException) {
+            created?.let { release(it) }
+            throw error
+        } catch (_: Throwable) {
+            created?.let { release(it) }
+            false
         }
-        engine = created
-        val probe = interpret(PROBE_UTTERANCE)
-        val ready = probe is LocalInterpret.CommandReady && probe.command.command.isNotBlank()
-        if (!ready) {
-            release(created)
-            return false
-        }
-        return true
     }
 
     private fun release(created: Engine) {
@@ -68,13 +71,23 @@ internal class LiteRtModel(
     }
 
     override suspend fun interpret(utterance: String): LocalInterpret {
-        val current = engine ?: return LocalInterpret.Unparseable("")
-        val raw = runCatching {
-            current.createConversation().use { conversation ->
-                conversation.sendMessage(utterance).toString()
-            }
-        }.getOrElse { return LocalInterpret.Unparseable(it.message.orEmpty()) }
+        val raw = try {
+            generate(utterance)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            logAssistantReply(tier.name, error.message.orEmpty())
+            return LocalInterpret.Unparseable(error.message.orEmpty())
+        }
+        logAssistantReply(tier.name, raw)
         return parse(raw)
+    }
+
+    private suspend fun generate(utterance: String): String {
+        val current = engine ?: return ""
+        return current.createConversation().use { conversation ->
+            conversation.sendMessage(utterance).toString()
+        }
     }
 }
 
@@ -89,7 +102,7 @@ class FunctionGemmaOnDeviceModel(context: Context) : OnDeviceModel by LiteRtMode
     ModelTier.FunctionGemma,
     context,
     BUNDLED_FUNCTION_GEMMA,
-    ::parseFunctionCall,
+    ::parseGemmaCommand,
 )
 
 class MlKitSystemModel : OnDeviceModel {
@@ -102,16 +115,32 @@ class MlKitSystemModel : OnDeviceModel {
         val status = model.checkStatus()
         if (status != FeatureStatus.AVAILABLE) return false
         client = model
-        return interpret(PROBE_UTTERANCE) is LocalInterpret.CommandReady
+        val text = try {
+            model.generateContent(PROBE_UTTERANCE).candidates.first().text
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            client = null
+            return false
+        }
+        if (text.isBlank()) {
+            client = null
+            return false
+        }
+        return true
     }
 
     override suspend fun interpret(utterance: String): LocalInterpret {
         val model = client ?: return LocalInterpret.Unparseable("")
         val text = try {
             model.generateContent(utterance).candidates.first().text
-        } catch (_: Exception) {
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            logAssistantReply(tier.name, error.message.orEmpty())
             return LocalInterpret.Unparseable("")
         }
+        logAssistantReply(tier.name, text)
         return parseGemmaCommand(text)
     }
 }

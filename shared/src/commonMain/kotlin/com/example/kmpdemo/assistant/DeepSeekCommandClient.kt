@@ -16,38 +16,58 @@ import kotlinx.serialization.json.jsonObject
 
 private val deepSeekJson = Json { ignoreUnknownKeys = true }
 
-fun deepSeekRequestBody(utterance: String, os: DeviceOs): String {
-    val osName = if (os == DeviceOs.Android) "Android" else "iOS"
-    val instruction = """
-        你是${osName}命令生成器。只输出一个 JSON 对象，不要 Markdown。
-        形状固定为 {"needsReasoning":false,"command":"...","parameters":{}}。
-        Android 的 command 必须是 Intent action。iOS 的 command 必须是 URL，或字符串 share。
-        parameters 的值只能是字符串、数字或布尔值。
+fun commandInstruction(utterance: String, os: DeviceOs): String {
+    val where = if (os == DeviceOs.Android) "Android" else "iOS"
+    return """
+        用户是在聊天。只有要执行系统命令时，才输出一个 JSON 对象，不要 Markdown：
+        {"needsReasoning":false,"command":"...","parameters":{}}。
+        command 只能是这些名字之一：open_calendar，open_url，web_search，open_browser，share，dial，send_sms，send_email，set_alarm，show_alarms，set_timer，take_photo，open_photos，open_maps，open_settings。
+        这些命令在 $where 上会交给系统执行。
+        open_url 用 parameters.url。share、短信和邮件正文用 parameters.text。
+        dial 和 send_sms 用 parameters.number。send_email 用 parameters.address，可选 parameters.subject。
+        预约、约时间、make an appointment、schedule 也用 open_calendar，并带上 parameters.year、month、day、hour、minute。
+        set_alarm 用 parameters.hour 和 parameters.minute。set_timer 用 parameters.seconds。
+        open_maps 可选 parameters.query。打开浏览器搜索用 web_search，parameters.query 是搜索词。没点名站点时用必应。点名百度、必应、搜狗、DuckDuckGo、雅虎、Yandex、神马、360搜索或 Google 时，用 web_search 打开对应站点。只打开浏览器用 open_browser。
+        对不上这些命令时，用平常的话直接回复，不要输出 JSON。
         用户的话：
     """.trimIndent().trimEnd() + utterance
-    return """{"model":"deepseek-flash","messages":[{"role":"system","content":${jsonString(instruction)}}],"response_format":{"type":"json_object"},"thinking":{"type":"disabled"},"stream":false}"""
 }
 
-fun parseDeepSeekResponse(payload: String): OsCommand? {
+fun deepSeekRequestBody(utterance: String, os: DeviceOs): String {
+    val instruction = commandInstruction(utterance, os)
+    return """{"model":"deepseek-flash","messages":[{"role":"system","content":${jsonString(instruction)}}],"thinking":{"type":"disabled"},"stream":false}"""
+}
+
+fun parseDeepSeekResponse(payload: String): OsCommand? =
+    (readDeepSeekAnswer(payload) as? CloudAnswer.Command)?.command
+
+fun readDeepSeekAnswer(payload: String): CloudAnswer? {
     val root = runCatching { deepSeekJson.parseToJsonElement(payload).jsonObject }.getOrNull() ?: return null
     val first = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return null
     val message = first["message"] as? JsonObject ?: return null
-    val text = (message["content"] as? JsonPrimitive)?.contentOrNull ?: return null
-    return (parseGemmaCommand(text) as? LocalInterpret.CommandReady)?.command
+    val text = (message["content"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+    if (text.isEmpty()) return null
+    return when (val parsed = parseGemmaCommand(text)) {
+        is LocalInterpret.CommandReady -> CloudAnswer.Command(parsed.command)
+        is LocalInterpret.Unparseable -> CloudAnswer.Reply(text)
+        LocalInterpret.NeedsReasoning -> null
+    }
 }
 
 class DeepSeekCommandClient(
     private val http: HttpClient,
     private val apiKey: () -> String?,
 ) : CloudReasoner {
-    override suspend fun complete(utterance: String, os: DeviceOs): OsCommand? {
+    override suspend fun complete(utterance: String, os: DeviceOs): CloudAnswer? {
         val key = apiKey() ?: return null
         val response = http.post("https://api.deepseek.com/chat/completions") {
             header("Authorization", "Bearer $key")
             contentType(ContentType.Application.Json)
             setBody(deepSeekRequestBody(utterance, os))
         }
-        return parseDeepSeekResponse(response.bodyAsText())
+        val payload = response.bodyAsText()
+        logAssistantReply("cloud", payload)
+        return readDeepSeekAnswer(payload)
     }
 }
 

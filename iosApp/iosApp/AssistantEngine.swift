@@ -3,6 +3,8 @@ import UIKit
 import Shared
 import LiteRTLM
 import FoundationModels
+import EventKit
+import EventKitUI
 
 final class BundledAssistantEngine: NSObject, IosAssistantEngine {
     private static let unavailable = "当前系统无法执行"
@@ -45,8 +47,10 @@ final class BundledAssistantEngine: NSObject, IosAssistantEngine {
         do {
             let conversation = try awaitCreate(engine)
             let response = try awaitSend(conversation, utterance)
+            NSLog("AssistantModel Gemma\n%@", response)
             return response
         } catch {
+            NSLog("AssistantModel Gemma error %@", "\(error)")
             return ""
         }
     }
@@ -74,6 +78,9 @@ final class BundledAssistantEngine: NSObject, IosAssistantEngine {
         if let open = kind as? IosExecutionOpenUrl {
             guard let destination = URL(string: open.url) else { return Self.unavailable }
             return openObserved(destination)
+        }
+        if let editor = kind as? IosExecutionCalendarEditor {
+            return CalendarEditorHost.shared.present(editor)
         }
         return Self.unavailable
     }
@@ -242,14 +249,97 @@ final class BundledAssistantEngine: NSObject, IosAssistantEngine {
         Task.detached {
             do {
                 let response = try await LanguageModelSession().respond(to: utterance)
+                NSLog("AssistantModel System\n%@", response.content)
                 box.value = response.content
             } catch {
+                NSLog("AssistantModel System error %@", "\(error)")
                 box.value = ""
             }
             semaphore.signal()
         }
         semaphore.wait()
         return box.value ?? ""
+    }
+}
+
+private final class CalendarEditorHost: NSObject, EKEventEditViewDelegate {
+    static let shared = CalendarEditorHost()
+    private let store = EKEventStore()
+
+    func present(_ editor: IosExecutionCalendarEditor) -> String {
+        let granted = requestAccess()
+        if !granted { return "当前系统无法执行" }
+        let shown: Bool
+        if Thread.isMainThread {
+            shown = show(editor)
+        } else {
+            shown = DispatchQueue.main.sync { show(editor) }
+        }
+        return shown ? "" : "当前系统无法执行"
+    }
+
+    private func requestAccess() -> Bool {
+        let box = ResultBox<Bool>()
+        let semaphore = DispatchSemaphore(value: 0)
+        let finish: (Bool) -> Void = { granted in
+            box.value = granted
+            semaphore.signal()
+        }
+        if #available(iOS 17.0, *) {
+            store.requestFullAccessToEvents { granted, _ in finish(granted) }
+        } else {
+            store.requestAccess(to: .event) { granted, _ in finish(granted) }
+        }
+        semaphore.wait()
+        return box.value == true
+    }
+
+    private func show(_ editor: IosExecutionCalendarEditor) -> Bool {
+        guard let presenter = presenter() else { return false }
+        let start = Date(timeIntervalSince1970: Double(editor.startMillis) / 1000.0)
+        let end = Date(timeIntervalSince1970: Double(editor.endMillis) / 1000.0)
+        let event: EKEvent
+        if editor.mode == "edit" {
+            let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
+            event = store.events(matching: predicate).first ?? EKEvent(eventStore: store)
+        } else {
+            event = EKEvent(eventStore: store)
+        }
+        if event.calendar == nil {
+            event.calendar = store.defaultCalendarForNewEvents
+        }
+        guard event.calendar != nil else { return false }
+        event.title = editor.title
+        event.notes = [editor.content, editor.notes].filter { !$0.isEmpty }.joined(separator: "\n")
+        event.startDate = start
+        event.endDate = end
+        let controller = EKEventEditViewController()
+        controller.eventStore = store
+        controller.event = event
+        controller.editViewDelegate = self
+        presenter.present(controller, animated: true)
+        return true
+    }
+
+    private func presenter() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first {
+            $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive
+        } ?? scenes.first
+        guard var controller = (scene?.keyWindow ?? scene?.windows.first)?.rootViewController else {
+            return nil
+        }
+        while let presented = controller.presentedViewController {
+            controller = presented
+        }
+        return controller
+    }
+
+    func eventEditViewController(
+        _ controller: EKEventEditViewController,
+        didCompleteWith action: EKEventEditViewAction
+    ) {
+        controller.dismiss(animated: true)
     }
 }
 

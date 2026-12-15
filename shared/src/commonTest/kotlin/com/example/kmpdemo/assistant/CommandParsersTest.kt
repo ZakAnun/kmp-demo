@@ -63,4 +63,20 @@ class CommandParsersTest {
         assertIs<LocalInterpret.Unparseable>(parseGemmaCommand("不是 json"))
         assertIs<LocalInterpret.Unparseable>(parseFunctionCall("{"))
     }
+
+    @Test
+    fun proseAroundCommandJsonStillParses() {
+        val raw = """好的 {"needsReasoning":false,"command":"share","parameters":{"text":"hi"}} 以上。"""
+        val ready = assertIs<LocalInterpret.CommandReady>(parseGemmaCommand(raw))
+        assertEquals("share", ready.command.command)
+        assertEquals(CommandParameter.Text("hi"), ready.command.parameters["text"])
+    }
+
+    @Test
+    fun functionCallShapeBecomesCommand() {
+        val raw = """{"name":"share","arguments":{"text":"测试"}}"""
+        val ready = assertIs<LocalInterpret.CommandReady>(parseGemmaCommand(raw))
+        assertEquals("share", ready.command.command)
+        assertEquals(CommandParameter.Text("测试"), ready.command.parameters["text"])
+    }
 }

@@ -14,8 +14,12 @@ actual fun createAssistantRouter(): CommandRouter {
         ),
         cloud = DeepSeekCommandClient(createAppHttpClient(), CloudAccess::current),
         os = DeviceOs.Android,
+        canExecute = ::commandIsExecutable,
     )
 }
+
+internal actual fun commandIsExecutable(command: OsCommand): Boolean =
+    androidCommandIsResolvable(applicationContext(), command)
 
 internal actual fun executeConfirmedCommand(command: OsCommand): String? =
     executeAndroidCommand(applicationContext(), command)

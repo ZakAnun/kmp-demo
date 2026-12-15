@@ -22,6 +22,21 @@
 	<string>$(DEEPSEEK_API_KEY)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>calshow</string>
+		<string>tel</string>
+		<string>sms</string>
+		<string>mailto</string>
+		<string>maps</string>
+		<string>photos-redirect</string>
+		<string>App-Prefs</string>
+		<string>message</string>
+	</array>
+	<key>NSCalendarsUsageDescription</key>
+	<string>用于把预约的标题、内容和备注写入系统日历。</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>用于把预约的标题、内容和备注写入系统日历。</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>本 demo 展示 expect/actual 接入系统蓝牙能力；完整扫描需在此基础上扩展 CoreBluetooth。</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

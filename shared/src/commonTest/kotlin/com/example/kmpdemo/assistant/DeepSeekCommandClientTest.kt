@@ -6,17 +6,19 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DeepSeekCommandClientTest {
     @Test
-    fun requestUsesDeepSeekFlashAndJsonObject() {
+    fun requestUsesDeepSeekFlashWithoutForcingJson() {
         val body = deepSeekRequestBody("设一个闹钟", DeviceOs.Android)
         assertTrue(body.contains("deepseek-flash"))
-        assertTrue(body.contains("json_object"))
+        assertTrue(!body.contains("json_object"))
         assertTrue(body.contains("设一个闹钟"))
         assertTrue(body.contains("Android"))
+        assertTrue(body.contains("不要输出 JSON"))
         assertTrue(body.contains("\"type\":\"disabled\""))
     }
 
@@ -43,6 +45,13 @@ class DeepSeekCommandClientTest {
         assertEquals("deepseek-flash", root["model"]?.jsonPrimitive?.content)
         val content = root["messages"]!!.jsonArray.first().jsonObject["content"]!!.jsonPrimitive.content
         assertTrue(content.contains(utterance))
+    }
+
+    @Test
+    fun proseContentBecomesReply() {
+        val payload = """{"choices":[{"message":{"content":"今天适合散步。"}}]}"""
+        val reply = assertIs<CloudAnswer.Reply>(readDeepSeekAnswer(payload))
+        assertEquals("今天适合散步。", reply.text)
     }
 
     @Test
