@@ -1,0 +1,137 @@
+# 推送 v* tag，或手动指定同样格式的 tag，构建并创建 GitHub Release。
+#
+# Secret 都可以不设：
+#   DEEPSEEK_API_KEY          在线推理。留空则安装包没有在线推理，本地模型和系统命令仍可用。
+#   HF_TOKEN                  下载权重时的 Hugging Face token。公开地址不需要。
+#   GEMMA_MODEL_URL           覆盖 Gemma 权重的下载地址。
+#   FUNCTION_GEMMA_MODEL_URL  覆盖 FunctionGemma 权重的下载地址。
+#   ANDROID_KEYSTORE_BASE64   可选。不设就用一次性证书给 APK 签名，方便旁加载，每次签名不同。
+#   ANDROID_KEYSTORE_PASSWORD
+#   ANDROID_KEY_ALIAS
+#   ANDROID_KEY_PASSWORD
+#
+# 两份 .litertlm 合计约 800MB，超过 GitHub Secret 的 48KB 上限，不能把文件放进 Secret。
+# 构建时按上面的地址下载，再打进 Android APK 和 iOS 模拟器包。模拟器包装不到真机。
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "发布 tag，例如 v1.0.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_VERSION: ${{ github.event.inputs.tag || github.ref_name }}
+  RELEASE_CODE: ${{ github.run_number }}
+  DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+  HF_TOKEN: ${{ secrets.HF_TOKEN }}
+  GEMMA_MODEL_URL: ${{ secrets.GEMMA_MODEL_URL }}
+  FUNCTION_GEMMA_MODEL_URL: ${{ secrets.FUNCTION_GEMMA_MODEL_URL }}
+  ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+  ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+  ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+  ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check tag
+        run: |
+          case "$RELEASE_VERSION" in
+            v[0-9]*) ;;
+            *) echo "tag must look like v1.0.0"; exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Build Android release
+        run: sh scripts/release-android.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: dist/kmp-demo-*-android.apk
+          if-no-files-found: error
+          compression-level: 0
+
+  ios-simulator:
+    runs-on: macos-latest
+    timeout-minutes: 180
+    steps:
+      - name: Check tag
+        run: |
+          case "$RELEASE_VERSION" in
+            v[0-9]*) ;;
+            *) echo "tag must look like v1.0.0"; exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Build iOS simulator app
+        run: sh scripts/release-ios.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator
+          path: dist/kmp-demo-*-ios-simulator.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: [android, ios-simulator]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          apk=$(find artifacts -type f -name 'kmp-demo-*-android.apk' -print -quit)
+          ios=$(find artifacts -type f -name 'kmp-demo-*-ios-simulator.zip' -print -quit)
+          if [ -z "$apk" ] || [ -z "$ios" ]; then
+            echo "release assets are incomplete" >&2
+            exit 1
+          fi
+          notes=$(cat <<EOF
+          Android 安装包可以直接旁加载。没有提供签名证书时，这次发布使用一次性证书，下次签名会变。
+
+          iOS 是模拟器包，装不到真机。在 Apple Silicon 的 Mac 上解压后执行：
+
+              xcrun simctl install booted /path/to/kmp-demo.app
+              xcrun simctl launch booted com.example.kmpdemo
+
+          权重在构建时下载并打进安装包。没有配置 DEEPSEEK_API_KEY 时，没有在线推理，本地模型和系统命令仍然可用。
+          EOF
+          )
+          if gh release view "$RELEASE_VERSION" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_VERSION" "$apk" "$ios" --clobber
+          else
+            gh release create "$RELEASE_VERSION" "$apk" "$ios" \
+              --target "$GITHUB_SHA" \
+              --title "$RELEASE_VERSION" \
+              --notes "$notes"
+          fi

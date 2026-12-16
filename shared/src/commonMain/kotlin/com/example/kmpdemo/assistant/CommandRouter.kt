@@ -16,6 +16,7 @@ sealed interface CloudAnswer {
 }
 
 interface CloudReasoner {
+    fun available(): Boolean = true
     suspend fun complete(utterance: String, os: DeviceOs): CloudAnswer?
 }
 
@@ -110,6 +111,7 @@ class CommandRouter(
                 }
             }
             LocalInterpret.NeedsReasoning -> {
+                if (!cloud.available()) return TurnResult.Failed("没有在线推理")
                 onStep("转云端推理")
                 completeWithCloud(trimmed)
             }

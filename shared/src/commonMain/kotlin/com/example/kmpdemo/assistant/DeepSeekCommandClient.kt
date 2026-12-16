@@ -58,8 +58,10 @@ class DeepSeekCommandClient(
     private val http: HttpClient,
     private val apiKey: () -> String?,
 ) : CloudReasoner {
+    override fun available(): Boolean = !apiKey().isNullOrBlank()
+
     override suspend fun complete(utterance: String, os: DeviceOs): CloudAnswer? {
-        val key = apiKey() ?: return null
+        val key = apiKey()?.takeIf { it.isNotBlank() } ?: return null
         val response = http.post("https://api.deepseek.com/chat/completions") {
             header("Authorization", "Bearer $key")
             contentType(ContentType.Application.Json)

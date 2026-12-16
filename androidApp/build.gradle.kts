@@ -12,6 +12,28 @@ val localProperties = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
+// 环境变量优先。CI 会把 Secret 设成空字符串，这时不要回落到本机 local.properties。
+fun deepSeekApiKey(): String {
+    val fromEnv = System.getenv("DEEPSEEK_API_KEY")
+    return if (fromEnv != null) fromEnv else localProperties.getProperty("deepseek.apiKey", "")
+}
+
+fun javaStringLiteral(value: String): String = buildString {
+    append('"')
+    value.forEach { ch ->
+        when {
+            ch == '\\' || ch == '"' -> append('\\').append(ch)
+            ch == '\n' -> append("\\n")
+            ch == '\r' -> append("\\r")
+            ch.code < 0x20 -> append("\\u${ch.code.toString(16).padStart(4, '0')}")
+            else -> append(ch)
+        }
+    }
+    append('"')
+}
+
+val releaseStore = System.getenv("ANDROID_KEYSTORE_FILE").orEmpty()
+
 android {
     namespace = "com.example.kmpdemo"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -20,13 +42,24 @@ android {
         applicationId = "com.example.kmpdemo"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = System.getenv("RELEASE_CODE")?.toIntOrNull() ?: 1
+        versionName = System.getenv("RELEASE_VERSION")?.takeIf { it.isNotBlank() } ?: "1.0"
         buildConfigField(
             "String",
             "DEEPSEEK_API_KEY",
-            "\"${localProperties.getProperty("deepseek.apiKey", "")}\"",
+            javaStringLiteral(deepSeekApiKey()),
         )
+    }
+    if (releaseStore.isNotBlank()) {
+        signingConfigs {
+            create("ciRelease") {
+                storeFile = rootProject.file(releaseStore)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD").orEmpty()
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS").orEmpty()
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+                    ?: System.getenv("ANDROID_KEYSTORE_PASSWORD").orEmpty()
+            }
+        }
     }
     buildFeatures {
         compose = true
@@ -39,6 +72,9 @@ android {
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
+            if (releaseStore.isNotBlank()) {
+                signingConfig = signingConfigs.getByName("ciRelease")
+            }
         }
     }
 }

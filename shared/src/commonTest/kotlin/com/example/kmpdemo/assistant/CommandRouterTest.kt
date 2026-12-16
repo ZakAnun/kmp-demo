@@ -79,6 +79,15 @@ class CommandRouterTest {
     }
 
     @Test
+    fun unavailableCloudSkipsOnlineReasoning() = runTest {
+        val cloud = FakeCloud(available = false)
+        val router = readyRouter(LocalInterpret.NeedsReasoning, cloud)
+        val failed = assertIs<TurnResult.Failed>(router.interpret("帮我写一首诗"))
+        assertEquals("没有在线推理", failed.message)
+        assertEquals(0, cloud.calls)
+    }
+
+    @Test
     fun needsReasoningCallsCloudOnce() = runTest {
         val cloud = FakeCloud(OsCommand("https://example.com"))
         val router = readyRouter(LocalInterpret.NeedsReasoning, cloud)
@@ -452,9 +461,13 @@ private class FakeModel(
     }
 }
 
-private class FakeCloud(private val command: OsCommand? = null) : CloudReasoner {
+private class FakeCloud(
+    private val command: OsCommand? = null,
+    private val available: Boolean = true,
+) : CloudReasoner {
     var calls = 0
     var lastUtterance = ""
+    override fun available(): Boolean = available
     override suspend fun complete(utterance: String, os: DeviceOs): CloudAnswer? {
         calls += 1
         lastUtterance = utterance

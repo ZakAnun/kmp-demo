@@ -10,6 +10,25 @@ val localProperties = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
+fun deepSeekApiKey(): String {
+    val fromEnv = System.getenv("DEEPSEEK_API_KEY")
+    return if (fromEnv != null) fromEnv else localProperties.getProperty("deepseek.apiKey", "")
+}
+
+fun javaStringLiteral(value: String): String = buildString {
+    append('"')
+    value.forEach { ch ->
+        when {
+            ch == '\\' || ch == '"' -> append('\\').append(ch)
+            ch == '\n' -> append("\\n")
+            ch == '\r' -> append("\\r")
+            ch.code < 0x20 -> append("\\u${ch.code.toString(16).padStart(4, '0')}")
+            else -> append(ch)
+        }
+    }
+    append('"')
+}
+
 android {
     namespace = "com.example.kmpdemo.host"
     compileSdk = 35
@@ -22,7 +41,7 @@ android {
         buildConfigField(
             "String",
             "DEEPSEEK_API_KEY",
-            "\"${localProperties.getProperty("deepseek.apiKey", "")}\"",
+            javaStringLiteral(deepSeekApiKey()),
         )
     }
     buildFeatures {
