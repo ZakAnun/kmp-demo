@@ -19,3 +19,9 @@ captures
 **/xcshareddata/WorkspaceSettings.xcsettings
 dist/*.xcframework
 dist/**/*.xcframework
+models/*.litertlm
+dist/*.apk
+dist/*.zip
+dist/release.keystore
+release.keystore
+.worktrees/

@@ -1,0 +1,12 @@
+gemma3-1b-it-int4.litertlm
+size=584417280
+magic=LITERTLM
+official_repo=litert-community/Gemma3-1B-IT
+official_access=gated, HTTP 401 without an accepted Gemma license token
+downloaded_from=https://huggingface.co/aoiandroid/cription-agent-models/resolve/main/gemma3-1b-it-int4.litertlm
+note=that repository describes this file as an unmodified copy of the official artifact
+
+mobile-actions_q8_ekv1024.litertlm
+size=284426240
+magic=LITERTLM
+downloaded_from=https://huggingface.co/litert-community/functiongemma-mobile-actions_q8_ekv1024.litertlm/resolve/main/mobile-actions_q8_ekv1024.litertlm

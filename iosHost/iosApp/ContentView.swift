@@ -15,11 +15,15 @@ struct ContentView: View {
                     userId: "host-user-001"
                 )
                 SharedFeatureBootstrapKt.installHostContext(config: config)
+                IosAssistantBridgeKt.installIosAssistantEngine(value: BundledAssistantEngine())
+                let apiKey = Bundle.main.object(forInfoDictionaryKey: "DEEPSEEK_API_KEY") as? String ?? ""
+                CloudAccess.shared.install(apiKey: apiKey)
                 showFeature = true
             }
         }
         .sheet(isPresented: $showFeature, onDismiss: {
             SharedFeatureBootstrapKt.clearHostContext()
+            IosAssistantBridgeKt.clearIosAssistantEngine()
         }) {
             FeatureView()
                 .ignoresSafeArea()

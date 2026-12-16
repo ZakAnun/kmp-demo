@@ -2,6 +2,7 @@ package com.example.kmpdemo.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -43,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.kmpdemo.Counter
+import com.example.kmpdemo.assistant.AssistantOverlay
 import com.example.kmpdemo.Greeter
 import com.example.kmpdemo.feed.GitHubEventRow
 import com.example.kmpdemo.feed.SharedFeedViewModel
@@ -114,10 +116,13 @@ fun SharedFeatureScreen() {
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { padding ->
-            LazyColumn(
-                modifier = Modifier
+            Box(
+                Modifier
                     .fillMaxSize()
                     .padding(padding),
+            ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -243,6 +248,8 @@ fun SharedFeatureScreen() {
                         )
                     }
                 }
+            }
+            AssistantOverlay()
             }
         }
     }

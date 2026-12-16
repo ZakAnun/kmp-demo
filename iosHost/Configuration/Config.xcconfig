@@ -1,3 +1,4 @@
 TEAM_ID=
 BUNDLE_ID=com.example.kmpdemo.host
 APP_NAME=kmp-demo-host
+DEEPSEEK_API_KEY=
