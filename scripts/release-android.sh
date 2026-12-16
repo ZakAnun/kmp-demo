@@ -23,16 +23,24 @@ if [ -z "${ANDROID_KEY_PASSWORD:-}" ]; then
 fi
 tmp="$store.b64"
 printf '%s' "$ANDROID_KEYSTORE_BASE64" > "$tmp"
-if base64 -d < "$tmp" > "$store" 2>/dev/null; then
+# Secret 里常见折行。不先去掉空白，base64 会报 invalid input，APK 不会生成。
+tr -d '[:space:]' < "$tmp" > "$tmp.clean"
+rm -f "$tmp"
+if base64 -d < "$tmp.clean" > "$store" 2>/dev/null; then
   :
-elif base64 -D < "$tmp" > "$store"; then
+elif base64 -D < "$tmp.clean" > "$store" 2>/dev/null; then
   :
 else
-  rm -f "$tmp"
-  echo "could not decode ANDROID_KEYSTORE_BASE64" >&2
+  rm -f "$tmp.clean" "$store"
+  echo "ANDROID_KEYSTORE_BASE64 is not valid base64 of the keystore file" >&2
   exit 1
 fi
-rm -f "$tmp"
+rm -f "$tmp.clean"
+if ! keytool -list -keystore "$store" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
+  rm -f "$store"
+  echo "keystore does not open with ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS" >&2
+  exit 1
+fi
 
 export ANDROID_KEYSTORE_FILE="$store"
 export ANDROID_KEY_ALIAS ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD
