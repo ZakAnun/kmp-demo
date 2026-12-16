@@ -5,10 +5,10 @@
 #   HF_TOKEN                  下载权重时的 Hugging Face token。公开地址不需要。
 #   GEMMA_MODEL_URL           覆盖 Gemma 权重的下载地址。
 #   FUNCTION_GEMMA_MODEL_URL  覆盖 FunctionGemma 权重的下载地址。
-#   ANDROID_KEYSTORE_BASE64   可选。不设就用一次性证书给 APK 签名，方便旁加载，每次签名不同。
-#   ANDROID_KEYSTORE_PASSWORD
-#   ANDROID_KEY_ALIAS
-#   ANDROID_KEY_PASSWORD
+#   ANDROID_KEYSTORE_BASE64   Android 签名密钥，必填。
+#   ANDROID_KEYSTORE_PASSWORD 必填。
+#   ANDROID_KEY_ALIAS         必填。
+#   ANDROID_KEY_PASSWORD      和库口令相同时可以不设。
 #
 # 两份 .litertlm 合计约 800MB，超过 GitHub Secret 的 48KB 上限，不能把文件放进 Secret。
 # 构建时按上面的地址下载，再打进 Android APK 和 iOS 模拟器包。模拟器包装不到真机。
@@ -117,7 +117,7 @@ jobs:
             exit 1
           fi
           notes=$(cat <<EOF
-          Android 安装包可以直接旁加载。没有提供签名证书时，这次发布使用一次性证书，下次签名会变。
+          Android 安装包使用仓库里配置的签名密钥，可以直接旁加载，后续版本可以覆盖安装。
 
           iOS 是模拟器包，装不到真机。在 Apple Silicon 的 Mac 上解压后执行：
 

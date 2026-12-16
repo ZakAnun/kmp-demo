@@ -12,33 +12,27 @@ version=$(release_version)
 store="$root/dist/release.keystore"
 mkdir -p "$root/dist"
 rm -f "$store"
-if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
-  tmp="$store.b64"
-  printf '%s' "$ANDROID_KEYSTORE_BASE64" > "$tmp"
-  if base64 -d < "$tmp" > "$store" 2>/dev/null; then
-    :
-  elif base64 -D < "$tmp" > "$store"; then
-    :
-  else
-    rm -f "$tmp"
-    echo "could not decode ANDROID_KEYSTORE_BASE64" >&2
-    exit 1
-  fi
-  rm -f "$tmp"
-  : "${ANDROID_KEYSTORE_PASSWORD:?ANDROID_KEYSTORE_PASSWORD is required with a keystore}"
-  : "${ANDROID_KEY_ALIAS:?ANDROID_KEY_ALIAS is required with a keystore}"
-  if [ -z "${ANDROID_KEY_PASSWORD:-}" ]; then
-    ANDROID_KEY_PASSWORD=$ANDROID_KEYSTORE_PASSWORD
-  fi
-else
-  ANDROID_KEY_ALIAS=kmpdemo
-  ANDROID_KEYSTORE_PASSWORD=kmpdemo
-  ANDROID_KEY_PASSWORD=kmpdemo
-  keytool -genkeypair -keystore "$store" -storetype PKCS12 \
-    -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "$ANDROID_KEY_PASSWORD" \
-    -alias "$ANDROID_KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
-    -dname "CN=kmp-demo, O=kmp-demo, C=US"
+if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+  echo "ANDROID_KEYSTORE_BASE64 is required" >&2
+  exit 1
 fi
+: "${ANDROID_KEYSTORE_PASSWORD:?ANDROID_KEYSTORE_PASSWORD is required}"
+: "${ANDROID_KEY_ALIAS:?ANDROID_KEY_ALIAS is required}"
+if [ -z "${ANDROID_KEY_PASSWORD:-}" ]; then
+  ANDROID_KEY_PASSWORD=$ANDROID_KEYSTORE_PASSWORD
+fi
+tmp="$store.b64"
+printf '%s' "$ANDROID_KEYSTORE_BASE64" > "$tmp"
+if base64 -d < "$tmp" > "$store" 2>/dev/null; then
+  :
+elif base64 -D < "$tmp" > "$store"; then
+  :
+else
+  rm -f "$tmp"
+  echo "could not decode ANDROID_KEYSTORE_BASE64" >&2
+  exit 1
+fi
+rm -f "$tmp"
 
 export ANDROID_KEYSTORE_FILE="$store"
 export ANDROID_KEY_ALIAS ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD
