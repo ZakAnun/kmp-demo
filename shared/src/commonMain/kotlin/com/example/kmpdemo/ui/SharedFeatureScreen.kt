@@ -51,6 +51,7 @@ import com.example.kmpdemo.feed.SharedFeedViewModel
 import com.example.kmpdemo.host.HostNotifier
 import com.example.kmpdemo.host.HostUiMessages
 import com.example.kmpdemo.host.LocalHostContext
+import com.example.kmpdemo.platform.EnsureBleScanPermission
 import com.example.kmpdemo.platform.openUrlInBrowser
 import kotlinx.coroutines.launch
 
@@ -67,6 +68,8 @@ fun SharedFeatureScreen() {
 
     val vm = remember { SharedFeedViewModel() }
     val ui by vm.uiState.collectAsState()
+    var bleCatalogOpen by remember { mutableStateOf(false) }
+    EnsureBleScanPermission()
 
     DisposableEffect(Unit) {
         onDispose { vm.onCleared() }
@@ -107,7 +110,7 @@ fun SharedFeatureScreen() {
                                 vm.loadFeed()
                                 vm.refreshBleSummary()
                             },
-                            enabled = !ui.isLoading,
+                            enabled = !ui.isLoading && !ui.isBleRefreshing,
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = "刷新")
                         }
@@ -221,6 +224,12 @@ fun SharedFeatureScreen() {
                         }
                     }
                 }
+
+                bleLinkItems(
+                    report = ui.bleLink,
+                    catalogOpen = bleCatalogOpen,
+                    onToggleCatalog = { bleCatalogOpen = !bleCatalogOpen },
+                )
 
                 if (ui.isLoading && ui.events.isEmpty()) {
                     item {

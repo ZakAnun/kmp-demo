@@ -2,8 +2,13 @@ package com.example.kmpdemo.feed
 
 import com.example.kmpdemo.platform.BleScanner
 import com.example.kmpdemo.platform.BluetoothSummary
+import com.example.kmpdemo.platform.ble.BleLinkReport
+import com.example.kmpdemo.platform.ble.LeControllerProbe
+import com.example.kmpdemo.platform.ble.runBleLinkPractice
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +22,7 @@ data class SharedFeedUiState(
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val bluetooth: BluetoothSummary? = null,
+    val bleLink: BleLinkReport? = null,
     val bleError: String? = null,
     val isBleRefreshing: Boolean = false,
     /** 每次「重读蓝牙」成功后递增，便于 iOS 等结果不变时仍有可见反馈。 */
@@ -29,6 +35,7 @@ class SharedFeedViewModel(
     private val bleScanner: BleScanner = BleScanner(),
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var bleJob: Job? = null
 
     private val _uiState = MutableStateFlow(SharedFeedUiState())
     val uiState: StateFlow<SharedFeedUiState> = _uiState.asStateFlow()
@@ -53,31 +60,32 @@ class SharedFeedViewModel(
     }
 
     fun refreshBleSummary(userInitiated: Boolean = true) {
-        scope.launch {
+        bleJob?.cancel()
+        bleJob = scope.launch {
             _uiState.update { it.copy(isBleRefreshing = true, bleError = null) }
-            runCatching { bleScanner.readSummary() }
-                .onSuccess { summary ->
-                    _uiState.update {
-                        it.copy(
-                            bluetooth = summary,
-                            bleError = null,
-                            isBleRefreshing = false,
-                            bleReadGeneration = if (userInitiated) {
-                                it.bleReadGeneration + 1
-                            } else {
-                                it.bleReadGeneration
-                            },
-                        )
-                    }
-                }
-                .onFailure { e ->
-                    _uiState.update {
-                        it.copy(
-                            isBleRefreshing = false,
-                            bleError = e.message ?: e.toString(),
-                        )
-                    }
-                }
+            val summaryResult = catching { bleScanner.readSummary() }
+            val probe = if (userInitiated) {
+                catching { bleScanner.probeLeController() }
+                    .getOrElse { LeControllerProbe.failed(it.message) }
+            } else {
+                LeControllerProbe.notScanned()
+            }
+            val report = catching { runBleLinkPractice(probe) }
+            _uiState.update { state ->
+                val link = report.getOrNull() ?: state.bleLink
+                val failure = summaryResult.exceptionOrNull() ?: report.exceptionOrNull()
+                state.copy(
+                    bluetooth = summaryResult.getOrNull() ?: state.bluetooth,
+                    bleLink = link,
+                    bleError = failure?.message ?: failure?.toString(),
+                    isBleRefreshing = false,
+                    bleReadGeneration = if (userInitiated && summaryResult.isSuccess) {
+                        state.bleReadGeneration + 1
+                    } else {
+                        state.bleReadGeneration
+                    },
+                )
+            }
         }
     }
 
@@ -85,3 +93,12 @@ class SharedFeedViewModel(
         scope.cancel()
     }
 }
+
+private suspend fun <T> catching(block: suspend () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Throwable) {
+        Result.failure(error)
+    }
